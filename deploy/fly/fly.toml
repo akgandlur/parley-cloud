@@ -1,0 +1,40 @@
+app = "parley-relay"
+primary_region = "sin"
+
+# main holds the accounts on its volume. edge is a second relay somewhere
+# else, so messages keep flowing while main's host is down.
+[processes]
+  main = "/app/start.sh main"
+  edge = "/app/start.sh edge"
+
+[env]
+  PARLEY_CLOUD_ORIGIN = "https://parley.codes"
+  PARLEY_CLOUD_FORMER_ORIGINS = "https://parley-relay.fly.dev"
+  PARLEY_CLOUD_DB = "/data/cloud.sqlite"
+  PARLEY_RELAY = "wss://parley.codes"
+  PARLEY_RELAY_PEER_DNS = "parley-relay.internal"
+  PARLEY_RELAY_STATUS_URL = "http://127.0.0.1:8787"
+
+[mounts]
+  source = "parley_data2"
+  destination = "/data"
+  processes = ["main"]
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  auto_stop_machines = "off"
+  auto_start_machines = true
+  min_machines_running = 1
+  processes = ["main", "edge"]
+
+  [[http_service.checks]]
+    interval = "15s"
+    timeout = "5s"
+    grace_period = "20s"
+    method = "GET"
+    path = "/up"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "256mb"
