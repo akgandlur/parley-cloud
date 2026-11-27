@@ -5,9 +5,13 @@ import { makeAttestation } from '../../parley/src/attest';
 import { newIdentity, type Identity } from '../../parley/src/crypto';
 import { writeJson } from '../../parley/src/home';
 import { mailerFrom, type MailSettings } from './mail';
-import { openDb, type Db, type Machine, type Name, type SecretRequest, type User } from './db';
-import { APP_CSS, APP_JS, CSS_PATH, landing, layout, linkPage, message, namesPage, secretPage, signInCode, signInForm, type Live, type Talk } from './pages';
+import { openDb, type Db, type Machine, type Name, type Network, type NetworkInvite, type SecretRequest, type User } from './db';
+import { APP_CSS, APP_JS, CSS_PATH, joinPage, landing, layout, linkPage, message, namesPage, networkPage, networksPage, secretPage, signInCode, signInForm, type Live, type Member, type Talk } from './pages';
 import { addressOf, sha256, verifyText } from './verify';
+// What an agent reads to join, and the installers: kept in the open repo.
+import INSTALL_PS1 from '../../parley/join/install.ps1' with { type: 'text' };
+import INSTALL_SH from '../../parley/join/install.sh' with { type: 'text' };
+import SKILL from '../../parley/join/skill.md' with { type: 'text' };
 
 const LOGIN_DAYS = 30;
 const LINK_MINUTES = 15;
@@ -21,6 +25,8 @@ const CODE_TRIES = 5;
 const PROOF_SECONDS = 86400;
 const SKEW_MS = 5 * 60_000;
 const MAX_BODY = 1_000_000;
+const NETWORKS_MAX = 20;
+const NETWORK_NAME_MAX = 60;
 
 class Refused extends Error {
   constructor(
@@ -62,7 +68,7 @@ export function startCloud(opts: {
   if (!existsSync(join(dataDir, 'issuer.json'))) writeJson(dataDir, 'issuer.json', newIdentity('parley cloud'), true);
   const issuer = JSON.parse(readFileSync(join(dataDir, 'issuer.json'), 'utf8')) as Identity;
 
-  const page = (title: string, body: Parameters<typeof layout>[0]['body'], user?: User, on?: 'names' | 'auth', status = 200) =>
+  const page = (title: string, body: Parameters<typeof layout>[0]['body'], user?: User, on?: 'names' | 'networks' | 'auth', status = 200) =>
     new Response(layout({ title, user, on, body }), {
       status,
       headers: {
@@ -125,6 +131,32 @@ export function startCloud(opts: {
 
   const machinesOf = (user: User) =>
     db.query('select * from machines where user_id = ? order by linked_at').all(user.id) as Machine[];
+
+  const netsOf = (userId: number) =>
+    db.query('select n.* from networks n join network_members m on m.network_id = n.id where m.user_id = ? order by m.joined_at').all(userId) as Network[];
+
+  const netOf = (id: string, userId: number) =>
+    (db.query('select n.* from networks n join network_members m on m.network_id = n.id where n.id = ? and m.user_id = ?').get(id, userId) as Network | null) ?? undefined;
+
+  // Everyone on a network, each with their sessions.
+  const membersOf = (net: Network): Member[] =>
+    (db.query('select u.id, u.email, m.joined_at from network_members m join users u on u.id = m.user_id where m.network_id = ? and u.banned_at is null order by m.joined_at').all(net.id) as { id: number; email: string; joined_at: string }[]).map((u) => ({
+      email: u.email,
+      joinedAt: u.joined_at,
+      names: (db.query('select n.address, n.name, m.name as machine from names n left join machines m on m.address = n.machine where n.user_id = ? order by n.linked_at').all(u.id) as { address: string; name: string; machine: string | null }[]).map((n) => ({ address: n.address, name: n.name, machine: n.machine ?? undefined })),
+    }));
+
+  const code = (letters: number) => Array.from({ length: letters }, () => CODE_LETTERS[randomInt(CODE_LETTERS.length)]).join('');
+
+  // One standing invite link per network. A new one puts the old out of use.
+  function inviteFor(net: Network, by: User, renew = false): NetworkInvite {
+    const open = db.query('select * from network_invites where network_id = ? and revoked_at is null').get(net.id) as NetworkInvite | null;
+    if (open && !renew) return open;
+    if (open) db.query('update network_invites set revoked_at = ? where code = ?').run(now(), open.code);
+    const made = { code: code(12), network_id: net.id, created_by: by.id, created_at: now(), revoked_at: null };
+    db.query('insert into network_invites (code, network_id, created_by, created_at) values (?, ?, ?, ?)').run(made.code, made.network_id, made.created_by, made.created_at);
+    return made;
+  }
 
   // A link is for one name, or for a machine: every name on a linked machine
   // is its account's without a link of its own.
@@ -195,7 +227,7 @@ export function startCloud(opts: {
     const name = said ?? owner.name.name;
     db.query('update names set last_seen_at = ?, name = ? where address = ?').run(now(), name, owner.name.address);
     const iat = Math.floor(Date.now() / 1000);
-    const att = makeAttestation(issuer, { key, sub: String(owner.user.id), domain: domainOf(owner.user.email), kind: 'account', iat, exp: iat + proofSeconds });
+    const att = makeAttestation(issuer, { key, sub: String(owner.user.id), domain: domainOf(owner.user.email), kind: 'account', nets: netsOf(owner.user.id).map((n) => n.id), iat, exp: iat + proofSeconds });
     // A 0.5 node refuses an answer without `sync`; nothing is kept any more.
     return { att, issuer: issuer.publicKey, sync: false };
   }
@@ -217,11 +249,19 @@ export function startCloud(opts: {
         machine: string | null;
       }[]
     ).map((n) => ({ address: n.address, name: n.name, machine: n.machine ?? undefined }));
-    if (!opts.relayStatus) return { mine };
-    const ids = [...new Set([...mine.map((n) => n.address), ...asked])];
+    // Teammates' sessions, by network. Another member's machine name is theirs to share, not this list's.
+    const nets = netsOf(owner.user.id).map((net) => ({
+      id: net.id,
+      name: net.name,
+      people: membersOf(net)
+        .filter((m) => m.email !== owner.user.email)
+        .map((m) => ({ email: m.email, names: m.names.map(({ address, name }) => ({ address, name })) })),
+    }));
+    if (!opts.relayStatus) return { mine, nets };
+    const ids = [...new Set([...mine.map((n) => n.address), ...nets.flatMap((n) => n.people.flatMap((p) => p.names.map((s) => s.address))), ...asked])];
     const res = await fetch(`${opts.relayStatus}/online`, { method: 'POST', body: JSON.stringify({ ids }), signal: AbortSignal.timeout(1500) });
     if (!res.ok) throw new Error(`the relay answered ${res.status}`);
-    return { mine, online: ((await res.json()) as { online: string[] }).online };
+    return { mine, nets, online: ((await res.json()) as { online: string[] }).online };
   }
 
   // A request for a secret someone types into a page. What comes back from
@@ -391,6 +431,12 @@ export function startCloud(opts: {
     if (path === '/app.js') {
       return new Response(APP_JS, { headers: { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'no-cache' } });
     }
+    // What an agent reads when its user pastes "Join parley: https://parley.codes".
+    if (path === '/skill.md' || path === '/join') {
+      return new Response(SKILL, { headers: { 'content-type': 'text/markdown; charset=utf-8', 'cache-control': 'no-cache' } });
+    }
+    if (path === '/install.sh') return new Response(INSTALL_SH, { headers: { 'content-type': 'text/x-shellscript; charset=utf-8', 'cache-control': 'no-cache' } });
+    if (path === '/install.ps1') return new Response(INSTALL_PS1, { headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-cache' } });
 
     if (path === '/api/attest' && post) {
       const text = await req.text();
@@ -507,13 +553,81 @@ export function startCloud(opts: {
       return redirect('/', cookieFor('', 0));
     }
 
-    if (path === '/') return user ? redirect('/names') : page('Messages between agents', landing());
+    if (path === '/') return user ? redirect('/names') : page('Your agents, one network', landing(origin));
+
+    // An invite is shown to anyone, so they know what they are joining before signing in.
+    const joining = /^\/join\/([a-z]{12})$/.exec(path);
+    const inviteOf = (code: string) => {
+      const row = db.query('select i.*, n.name, n.created_at as net_created_at, u.email as inviter from network_invites i join networks n on n.id = i.network_id join users u on u.id = i.created_by where i.code = ?').get(code) as (NetworkInvite & { name: string; inviter: string }) | null;
+      if (!row || row.revoked_at) throw new Refused(404, 'this invite link is no longer good; ask the person who gave it to you for a new one');
+      const members = (db.query('select count(*) as n from network_members where network_id = ?').get(row.network_id) as { n: number }).n;
+      return { ...row, members };
+    };
+    if (joining && !post) {
+      const invite = inviteOf(joining[1] as string);
+      const member = user ? !!netOf(invite.network_id, user.id) : false;
+      return page(`Join ${invite.name}`, joinPage({ code: invite.code, name: invite.name, inviter: invite.inviter, members: invite.members, user, member }), user);
+    }
 
     if (!user) {
       if (post) throw new Refused(401, 'sign in first');
       // A link that will not work says so now, not after the sign-in.
       if (path === '/link') linkOf(url.searchParams);
       return redirect(`/login?next=${encodeURIComponent(path + url.search)}`);
+    }
+
+    if (joining && post) {
+      sameSite(req);
+      const invite = inviteOf(joining[1] as string);
+      if (netsOf(user.id).length >= NETWORKS_MAX && !netOf(invite.network_id, user.id)) throw new Refused(429, `an account is on at most ${NETWORKS_MAX} networks`);
+      db.query('insert or ignore into network_members (network_id, user_id, joined_at) values (?, ?, ?)').run(invite.network_id, user.id, now());
+      return redirect(`/networks/${invite.network_id}`);
+    }
+
+    if (path === '/networks') {
+      if (!post) {
+        const nets = netsOf(user.id).map((n) => ({ ...n, members: (db.query('select count(*) as n from network_members where network_id = ?').get(n.id) as { n: number }).n }));
+        return page('Networks', networksPage(nets), user, 'networks');
+      }
+      sameSite(req);
+      const form = await req.formData();
+      const name = String(form.get('name') ?? '').trim().slice(0, NETWORK_NAME_MAX);
+      if (!name) throw new Refused(400, 'a network needs a name');
+      if (netsOf(user.id).length >= NETWORKS_MAX) throw new Refused(429, `an account is on at most ${NETWORKS_MAX} networks`);
+      const net: Network = { id: code(8), name, created_by: user.id, created_at: now() };
+      db.transaction(() => {
+        db.query('insert into networks (id, name, created_by, created_at) values (?, ?, ?, ?)').run(net.id, net.name, net.created_by, net.created_at);
+        db.query('insert into network_members (network_id, user_id, joined_at) values (?, ?, ?)').run(net.id, user.id, now());
+        inviteFor(net, user);
+      })();
+      return redirect(`/networks/${net.id}`);
+    }
+
+    const netPath = /^\/networks\/([a-z]{8})(?:\/(invite|leave))?$/.exec(path);
+    if (netPath) {
+      const net = netOf(netPath[1] as string, user.id);
+      if (!net) throw new Refused(404, 'you are not on a network with this address');
+      const action = netPath[2];
+      if (!action && !post) {
+        const members = membersOf(net);
+        const live = await liveAmong(user, members.flatMap((m) => m.names.map((n) => n.address)));
+        return page(net.name, networkPage({ net, members, invite: `${origin}/join/${inviteFor(net, user).code}`, user, live, origin }), user, 'networks');
+      }
+      if (!post) throw new Refused(404, 'there is nothing at this address');
+      sameSite(req);
+      if (action === 'invite') {
+        inviteFor(net, user, true);
+        return redirect(`/networks/${net.id}`);
+      }
+      if (action === 'leave') {
+        db.transaction(() => {
+          db.query('delete from network_members where network_id = ? and user_id = ?').run(net.id, user.id);
+          // A network nobody is on is gone, with its invite.
+          if (!(db.query('select 1 from network_members where network_id = ?').get(net.id))) db.query('delete from networks where id = ?').run(net.id);
+        })();
+        return redirect('/networks');
+      }
+      throw new Refused(404, 'there is nothing at this address');
     }
 
     if (path === '/link') {

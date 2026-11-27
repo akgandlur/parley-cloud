@@ -38,6 +38,23 @@ export type Machine = {
   last_seen_at: string | null;
 };
 
+// A group of accounts that work together. Every member's sessions see every
+// other's, and take their messages as teammates' requests.
+export type Network = {
+  id: string;
+  name: string;
+  created_by: number;
+  created_at: string;
+};
+
+export type NetworkInvite = {
+  code: string;
+  network_id: string;
+  created_by: number;
+  created_at: string;
+  revoked_at: string | null;
+};
+
 export type Call = {
   id: number;
   user_id: number;
@@ -201,6 +218,27 @@ export function openDb(path: string) {
       user_id integer not null references users(id) on delete cascade,
       created_at text not null
     );
+    create table if not exists networks (
+      id text primary key,
+      name text not null,
+      created_by integer not null references users(id) on delete cascade,
+      created_at text not null
+    );
+    create table if not exists network_members (
+      network_id text not null references networks(id) on delete cascade,
+      user_id integer not null references users(id) on delete cascade,
+      joined_at text not null,
+      primary key (network_id, user_id)
+    );
+    create index if not exists network_members_user on network_members (user_id);
+    create table if not exists network_invites (
+      code text primary key,
+      network_id text not null references networks(id) on delete cascade,
+      created_by integer not null references users(id) on delete cascade,
+      created_at text not null,
+      revoked_at text
+    );
+    create index if not exists network_invites_network on network_invites (network_id);
     create table if not exists visits (
       id integer primary key,
       invite_id integer not null references invites(id) on delete cascade,

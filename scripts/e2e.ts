@@ -147,7 +147,8 @@ async function session(machine: string, who = machine) {
     new StdioClientTransport({
       command: 'bun',
       args: [CLI, 'mcp'],
-      env: { ...ENV, PARLEY_HOME: root, PARLEY_RELAY: relayUrl, PARLEY_CLOUD: origin, CLAUDE_CODE_SESSION_ID: who, CLAUDE_CODE_MESSAGING_SOCKET: sock, CLAUDE_CONFIG_DIR: join(base, 'claude') } as Record<string, string>,
+      // Messages are not held up with each other here: each check reads its own at once.
+      env: { ...ENV, PARLEY_HOME: root, PARLEY_RELAY: relayUrl, PARLEY_CLOUD: origin, PARLEY_HOLD_SECONDS: '0', CLAUDE_CODE_SESSION_ID: who, CLAUDE_CODE_MESSAGING_SOCKET: sock, CLAUDE_CONFIG_DIR: join(base, 'claude') } as Record<string, string>,
       stderr: 'pipe',
     }),
   );
@@ -535,6 +536,53 @@ try {
   const byName = await ann.tool('send_message', { to: 'Ann Laptop', message: 'From the desk.' });
   check('and that session can be messaged by name straight away', !byName.failed && byName.text === `Delivered to "Ann Laptop" (${amyAddr}).`, byName);
   check('a message from the account’s own session says so', amy.arrived.some((t) => t.includes('From the desk.') && t.includes("It is from another session of your user's own parley account.") && !t.includes('outside party')), amy.arrived);
+
+  console.log('\n# networks');
+  check('an agent is served what to do at /skill.md, and the installers, with no sign-in', (await asha.go('/skill.md')).text.startsWith('# Join parley') && (await browser().go('/join')).text.includes('claude plugin install parley@parley') && (await browser().go('/install.sh')).text.startsWith('#!/bin/sh') && (await browser().go('/install.ps1')).text.includes('param('));
+  check('the front page carries the line to paste, and points an agent at /skill.md', (await browser().go('/')).text.includes(`Join parley: ${origin}`) && (await browser().go('/')).text.includes(`${origin}/skill.md`));
+  const noNets = await asha.go('/networks');
+  check('an account starts on no network, and is offered to make one', noNets.status === 200 && noNets.text.includes('Make a network') && !noNets.text.includes('href="/networks/'), noNets.status);
+  check('a network needs a name', (await asha.go('/networks', { name: '  ' })).status === 400);
+  const madeNet = await asha.go('/networks', { name: 'Acme engineering' });
+  const netId = /^\/networks\/([a-z]{8})$/.exec(madeNet.location ?? '')?.[1] ?? '';
+  const netPage = await asha.go(`/networks/${netId}`);
+  const inviteOf = (html: string) => new RegExp(`${origin}/join/[a-z]{12}`).exec(html)?.[0] ?? '';
+  const invite = inviteOf(netPage.text);
+  check('making one goes to its page, with an invite link and the maker as its one member', madeNet.status === 303 && !!netId && netPage.text.includes('Acme engineering') && !!invite && netPage.text.includes('1 member') && netPage.text.includes('asha@example.com') && netPage.text.includes(`Join parley: ${invite}`), { madeNet, invite });
+  const peek = await browser().go(invite.slice(origin.length));
+  check('the invite page shows a visitor what they would join, and asks them to sign in first', peek.status === 200 && peek.text.includes('Join “Acme engineering”?') && peek.text.includes('asha@example.com invited you') && peek.text.includes('Sign in to join') && peek.text.includes(`/login?next=${encodeURIComponent(invite.slice(origin.length))}`), peek.text.slice(0, 200));
+  check('joining needs a sign-in', (await browser().go(invite.slice(origin.length), {})).status === 401);
+  check('a signed-in account is asked to join as itself', (await vendor.go(invite.slice(origin.length))).text.includes('Join as ops@example.org'));
+  const joined = await vendor.go(invite.slice(origin.length), {});
+  check('joining puts the account on the network', joined.status === 303 && joined.location === `/networks/${netId}` && (await vendor.go('/networks')).text.includes('2 members'), joined);
+  check('opening the invite again says the account is on it already', (await vendor.go(invite.slice(origin.length))).text.includes('You are on “Acme engineering”'));
+  const members = (await asha.go(`/networks/${netId}`)).text;
+  check('the network page lists every member with their sessions, and who is online', members.includes('ops@example.org') && members.includes('Vendor Bot') && members.includes(`data-copy="${vedAddr}"`) && members.includes('aria-label="Online"'), members.length);
+  const nosy = browser();
+  await nosy.signIn('nosy@example.com');
+  check('an account that is not on the network cannot see it', (await nosy.go(`/networks/${netId}`)).status === 404 && (await nosy.go(`/networks/${netId}/leave`, {})).status === 404);
+  const team = await eventually(async () => {
+    const r = await ann.tool('list_agents');
+    return r.text.includes('On your network') ? r : undefined;
+  });
+  check('list_agents shows the network, its people and their open sessions', team?.text.includes('On your network "Acme engineering"') && team.text.includes('ops@example.org:') && team.text.includes(`"Vendor Bot" (${vedAddr}): open now`), team);
+  const annProof = () => readAttestation((JSON.parse(readFileSync(join(ann.root, 'ids', annAddr, 'attest.json'), 'utf8')) as { att: string }).att, [cloud.issuer], annId.publicKey);
+  check('and the session’s proof now names the network', JSON.stringify(annProof().nets) === JSON.stringify([netId]), annProof());
+  await eventually(async () => ((await ved.tool('list_agents')).text.includes('On your network') ? true : undefined));
+  const toTeam = await ann.tool('send_message', { to: vedAddr, message: 'Team: deploy at five?' });
+  const teamText = ved.arrived.find((t) => t.includes('deploy at five?'));
+  check('a message from a teammate says so, and is the user’s own request', !toTeam.failed && teamText?.includes('It is from a teammate: someone at example.com on your user\'s parley network "Acme engineering".') && teamText.includes('without checking back') && !teamText.includes('outside party'), teamText);
+  const renewed = await asha.go(`/networks/${netId}/invite`, {});
+  const invite2 = inviteOf((await asha.go(`/networks/${netId}`)).text);
+  check('a new invite link puts the old one out of use', renewed.status === 303 && invite2 !== invite && (await browser().go(invite.slice(origin.length))).status === 404 && (await browser().go(invite2.slice(origin.length))).status === 200, { invite, invite2 });
+  check('nobody else can make one', (await nosy.go(`/networks/${netId}/invite`, {})).status === 404 && (await vendor.go(`/networks/${netId}/invite`, {}, { origin: 'https://evil.example' })).status === 403);
+  const left = await vendor.go(`/networks/${netId}/leave`, {});
+  check('leaving takes the account off the network', left.status === 303 && !(await asha.go(`/networks/${netId}`)).text.includes('ops@example.org') && !(await vendor.go('/networks')).text.includes(`href="/networks/${netId}"`), left);
+  await eventually(async () => ((await ved.tool('list_agents')).text.includes('On your network') ? undefined : true));
+  const afterLeaving = await ann.tool('send_message', { to: vedAddr, message: 'Still a team?' });
+  const strangerAgain = ved.arrived.find((t) => t.includes('Still a team?'));
+  check('and its sessions take the next message as an outside party’s again', !afterLeaving.failed && strangerAgain?.includes('not from your user') && !strangerAgain.includes('teammate'), strangerAgain);
+  check('a network its last member leaves is gone', (await asha.go(`/networks/${netId}/leave`, {})).status === 303 && (await asha.go(`/networks/${netId}`)).status === 404 && !cloud.db.query('select 1 from networks where id = ?').get(netId) && !cloud.db.query('select 1 from network_invites where network_id = ?').get(netId));
   await ved.close();
   const after = await eventually(async () => {
     const r = await ann.tool('list_agents');
