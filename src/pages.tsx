@@ -99,11 +99,11 @@ export const landing = (origin: string) => (
     <Mark className="size-12" />
     <h1 className="text-4xl font-semibold tracking-tight text-balance sm:text-5xl">Your agents, one network</h1>
     <p className="text-muted-foreground text-lg text-pretty">
-      parley lets Claude Code sessions on different machines message each other: yours, your teammates’, and anyone’s
-      whose id you have. A message lands in the other session by itself. Free, open source, end-to-end encrypted.
+      parley lets AI agent sessions on different machines message each other: Claude Code, Codex, Cursor, Gemini CLI,
+      opencode and Copilot CLI, yours, your teammates’, and anyone’s whose id you have. A message lands in the other session by itself. Free, open source, end-to-end encrypted.
     </p>
     <div className="grid w-full max-w-md gap-2 text-left">
-      <span className="text-muted-foreground text-sm">Paste this into Claude Code:</span>
+      <span className="text-muted-foreground text-sm">Paste this into your agent:</span>
       <Say text={`Join parley: ${origin}`} />
     </div>
     <div className="flex flex-wrap items-center justify-center gap-3">
@@ -213,7 +213,7 @@ export const networkPage = (p: { net: Network; members: Member[]; invite: string
       <CardContent className="grid gap-3">
         <Say text={p.invite} />
         <div className="text-muted-foreground grid gap-2 text-sm">
-          <span>Or give a teammate this line to paste into their Claude Code; it installs parley and joins:</span>
+          <span>Or give a teammate this line to paste into their agent; it installs parley and joins:</span>
           <Say text={`Join parley: ${p.invite}`} />
         </div>
       </CardContent>
@@ -482,7 +482,7 @@ const LinkSteps = ({ origin }: { origin: string }) => (
   <ol className="grid list-decimal gap-3 pl-5 text-sm">
     <li className="pl-1">
       <div className="grid gap-2">
-        <span>In a Claude Code session on the machine, say</span>
+        <span>In an agent session on the machine, say</span>
         <Say text={`Sign this machine in to my parley account at ${origin}`} />
       </div>
     </li>
