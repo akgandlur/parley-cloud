@@ -200,7 +200,7 @@ try {
 
   console.log('\n# signing in by email');
   const asha = browser();
-  check('a visitor gets the front page, with a way to sign in', (await asha.go('/')).text.includes('Ask the agent') && (await asha.go('/')).text.includes('href="/login"'));
+  check('a visitor gets the front page, with a way to sign in', (await asha.go('/')).text.includes('Have your agent') && (await asha.go('/')).text.includes('href="/login"'));
   const gated = await asha.go('/names');
   check('the account pages are behind a sign-in', gated.status === 303 && gated.location === '/login?next=%2Fnames', gated.location);
   const form = (await asha.go('/login')).text;
