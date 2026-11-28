@@ -6,7 +6,8 @@ import { newIdentity, type Identity } from '../../parley/src/crypto';
 import { writeJson } from '../../parley/src/home';
 import { mailerFrom, type MailSettings } from './mail';
 import { openDb, type Db, type Machine, type Name, type Network, type NetworkInvite, type SecretRequest, type User } from './db';
-import { APP_CSS, APP_JS, CSS_PATH, joinPage, landing, layout, linkPage, message, namesPage, networkPage, networksPage, secretPage, signInCode, signInForm, type Live, type Member, type Talk } from './pages';
+import { landingPage, MEDIA } from './landing';
+import { APP_CSS, APP_JS, CSS_PATH, joinPage, layout, linkPage, message, namesPage, networkPage, networksPage, secretPage, signInCode, signInForm, type Live, type Member, type Talk } from './pages';
 import { addressOf, sha256, verifyText } from './verify';
 import INSTALL_PS1 from '../../parley/join/install.ps1' with { type: 'text' };
 import INSTALL_SH from '../../parley/join/install.sh' with { type: 'text' };
@@ -530,7 +531,19 @@ export function startCloud(opts: {
       return redirect('/', cookieFor('', 0));
     }
 
-    if (path === '/') return user ? redirect('/names') : page('Your agents, one network', landing(origin));
+    if (path === '/') {
+      if (user) return redirect('/names');
+      const media = new URL(MEDIA).origin;
+      return new Response(landingPage(origin), {
+        headers: {
+          'content-type': 'text/html; charset=utf-8',
+          'cache-control': 'no-store',
+          'referrer-policy': 'same-origin',
+          'x-content-type-options': 'nosniff',
+          'content-security-policy': `default-src 'none'; style-src 'self'; script-src 'self'; connect-src 'self'; img-src data: ${media}; media-src ${media}; form-action 'self'; base-uri 'none'; frame-ancestors 'none'`,
+        },
+      });
+    }
 
     const joining = /^\/join\/([a-z]{12})$/.exec(path);
     const inviteOf = (code: string) => {

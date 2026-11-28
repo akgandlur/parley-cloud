@@ -200,7 +200,7 @@ try {
 
   console.log('\n# signing in by email');
   const asha = browser();
-  check('a visitor gets the front page', (await asha.go('/')).text.includes('Sign in with email'));
+  check('a visitor gets the front page, with a way to sign in', (await asha.go('/')).text.includes('Ask the agent') && (await asha.go('/')).text.includes('href="/login"'));
   const gated = await asha.go('/names');
   check('the account pages are behind a sign-in', gated.status === 303 && gated.location === '/login?next=%2Fnames', gated.location);
   const form = (await asha.go('/login')).text;
@@ -527,7 +527,7 @@ try {
   check('a message from the account’s own session says so', amy.arrived.some((t) => t.includes('From the desk.') && t.includes("From your user's own account:") && !t.includes('Outside party')), amy.arrived);
 
   console.log('\n# networks');
-  check('an agent is served what to do at /skill.md, and the installers, with no sign-in', (await asha.go('/skill.md')).text.startsWith('# Join parley') && (await browser().go('/join')).text.includes('claude plugin install parley@parley') && (await browser().go('/install.sh')).text.startsWith('#!/bin/sh') && (await browser().go('/install.ps1')).text.includes('param('));
+  check('an agent is served what to do at /skill.md, and the installers, with no sign-in', (await asha.go('/skill.md')).text.startsWith('# parley: setup guide for an AI agent') && (await browser().go('/join')).text.includes('claude plugin install parley@parley') && (await browser().go('/install.sh')).text.startsWith('#!/bin/sh') && (await browser().go('/install.ps1')).text.includes('param('));
   check('the front page carries the line to paste, and points an agent at /skill.md', (await browser().go('/')).text.includes(`Join parley: ${origin}`) && (await browser().go('/')).text.includes(`${origin}/skill.md`));
   const noNets = await asha.go('/networks');
   check('an account starts on no network, and is offered to make one', noNets.status === 200 && noNets.text.includes('Make a network') && !noNets.text.includes('href="/networks/'), noNets.status);
