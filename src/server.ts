@@ -8,7 +8,6 @@ import { mailerFrom, type MailSettings } from './mail';
 import { openDb, type Db, type Machine, type Name, type Network, type NetworkInvite, type SecretRequest, type User } from './db';
 import { APP_CSS, APP_JS, CSS_PATH, joinPage, landing, layout, linkPage, message, namesPage, networkPage, networksPage, secretPage, signInCode, signInForm, type Live, type Member, type Talk } from './pages';
 import { addressOf, sha256, verifyText } from './verify';
-// What an agent reads to join, and the installers: kept in the open repo.
 import INSTALL_PS1 from '../../parley/join/install.ps1' with { type: 'text' };
 import INSTALL_SH from '../../parley/join/install.sh' with { type: 'text' };
 import SKILL from '../../parley/join/skill.md' with { type: 'text' };
@@ -49,13 +48,10 @@ export function startCloud(opts: {
   port: number;
   hostname: string;
   origin: string;
-  // Addresses the site used to be reached at: a link made for one still works.
   formerOrigins?: string[];
   dbPath: string;
   mail?: MailSettings;
-  // Where the relay answers which ids are online, e.g. http://127.0.0.1:8787.
   relayStatus?: string;
-  // Tests only: the relay drops a connection whose proof runs out.
   proofSeconds?: number;
 }) {
   const { origin } = opts;
@@ -113,8 +109,7 @@ export function startCloud(opts: {
     return cookieFor(token, LOGIN_DAYS);
   }
 
-  // A form post from another site carries the cookie too, so every post has
-  // to say it came from this one.
+  // A form post from another site carries the cookie too.
   function sameSite(req: Request) {
     const from = req.headers.get('origin') ?? req.headers.get('referer') ?? '';
     if (from !== origin && !from.startsWith(`${origin}/`)) {
@@ -138,7 +133,6 @@ export function startCloud(opts: {
   const netOf = (id: string, userId: number) =>
     (db.query('select n.* from networks n join network_members m on m.network_id = n.id where n.id = ? and m.user_id = ?').get(id, userId) as Network | null) ?? undefined;
 
-  // Everyone on a network, each with their sessions.
   const membersOf = (net: Network): Member[] =>
     (db.query('select u.id, u.email, m.joined_at from network_members m join users u on u.id = m.user_id where m.network_id = ? and u.banned_at is null order by m.joined_at').all(net.id) as { id: number; email: string; joined_at: string }[]).map((u) => ({
       email: u.email,
@@ -148,7 +142,6 @@ export function startCloud(opts: {
 
   const code = (letters: number) => Array.from({ length: letters }, () => CODE_LETTERS[randomInt(CODE_LETTERS.length)]).join('');
 
-  // One standing invite link per network. A new one puts the old out of use.
   function inviteFor(net: Network, by: User, renew = false): NetworkInvite {
     const open = db.query('select * from network_invites where network_id = ? and revoked_at is null').get(net.id) as NetworkInvite | null;
     if (open && !renew) return open;
@@ -158,8 +151,6 @@ export function startCloud(opts: {
     return made;
   }
 
-  // A link is for one name, or for a machine: every name on a linked machine
-  // is its account's without a link of its own.
   function linkOf(q: URLSearchParams | FormData) {
     const [key, name, t, sig] = ['key', 'name', 't', 'sig'].map((k) => String(q.get(k) ?? ''));
     const kind = q.get('kind') === 'machine' ? ('machine' as const) : ('name' as const);
@@ -191,8 +182,6 @@ export function startCloud(opts: {
     return { name, user: db.query('select id, email, banned_at from users where id = ?').get(name.user_id) as User };
   }
 
-  // The machine a name says it is on, if that machine vouches for the name's
-  // key and is linked to an account.
   function machineOf(key: string, claim: unknown): Machine | undefined {
     const { key: machineKey, sig } = (claim ?? {}) as { key?: unknown; sig?: unknown };
     if (typeof machineKey !== 'string' || typeof sig !== 'string') return undefined;
@@ -228,14 +217,10 @@ export function startCloud(opts: {
     db.query('update names set last_seen_at = ?, name = ? where address = ?').run(now(), name, owner.name.address);
     const iat = Math.floor(Date.now() / 1000);
     const att = makeAttestation(issuer, { key, sub: String(owner.user.id), domain: domainOf(owner.user.email), kind: 'account', nets: netsOf(owner.user.id).map((n) => n.id), iat, exp: iat + proofSeconds });
-    // A 0.5 node refuses an answer without `sync`; nothing is kept any more.
+    // A 0.5 node refuses an answer without `sync`.
     return { att, issuer: issuer.publicKey, sync: false };
   }
 
-  // The page is still worth showing when the relay cannot be asked, so that
-  // is logged and the sessions are listed without their status.
-  // For a session's list of whom it can message: the other sessions of its
-  // own account, and which of those and of the ids it names are open now.
   async function people(req: Request, text: string) {
     const owner = ownerOf(signedKey(req, text, 'people'));
     if (!owner) throw new Refused(403, 'not linked');
@@ -249,7 +234,6 @@ export function startCloud(opts: {
         machine: string | null;
       }[]
     ).map((n) => ({ address: n.address, name: n.name, machine: n.machine ?? undefined }));
-    // Teammates' sessions, by network. Another member's machine name is theirs to share, not this list's.
     const nets = netsOf(owner.user.id).map((net) => ({
       id: net.id,
       name: net.name,
@@ -261,12 +245,10 @@ export function startCloud(opts: {
     const ids = [...new Set([...mine.map((n) => n.address), ...nets.flatMap((n) => n.people.flatMap((p) => p.names.map((s) => s.address))), ...asked])];
     const res = await fetch(`${opts.relayStatus}/online`, { method: 'POST', body: JSON.stringify({ ids }), signal: AbortSignal.timeout(1500) });
     if (!res.ok) throw new Error(`the relay answered ${res.status}`);
-    return { mine, nets, online: ((await res.json()) as { online: string[] }).online };
+    const said = (await res.json()) as { online: string[]; reachable?: string[] };
+    return { mine, nets, online: said.online, reachable: said.reachable ?? [] };
   }
 
-  // A request for a secret someone types into a page. What comes back from
-  // the page is sealed in their browser to `pub`, whose other half never
-  // leaves the session that asked, so nothing kept here can be opened here.
   async function askSecret(req: Request, text: string) {
     const owner = ownerOf(signedKey(req, text, 'secret'));
     if (!owner) throw new Refused(403, 'not linked');
@@ -284,7 +266,6 @@ export function startCloud(opts: {
     if (email !== undefined) {
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 200) throw new Refused(400, 'that is not an email address');
       if (!mail) throw new Refused(503, 'email is not set up on this server; give the link to the person yourself');
-      // This mail goes to an address its sender chose, asking for a password, so an account gets few of them.
       const sent = db.query('select count(*) as n from secret_mails where user_id = ? and created_at > ?').get(owner.user.id, new Date(Date.now() - 86400_000).toISOString()) as { n: number };
       if (sent.n >= SECRET_MAILS_A_DAY) throw new Refused(429, `this account has had ${SECRET_MAILS_A_DAY} of these emails sent in a day; give the link to the person yourself`);
     }
@@ -365,7 +346,6 @@ export function startCloud(opts: {
           peers.map(([address, at]) => {
             const held = holder.get(address) as { name: string; user_id: number; email: string; machine: string | null } | null;
             const mine = held?.user_id === user.id;
-            // Another account's machine name is theirs to share, not this page's.
             return { address, at: new Date(at).toISOString(), online: online.has(address), name: held?.name, machine: (mine && held?.machine) || undefined, domain: held && !mine ? domainOf(held.email) : undefined, mine };
           }),
         );
@@ -388,10 +368,9 @@ export function startCloud(opts: {
     return undefined;
   }
 
-  // The code goes to the inbox and the ticket stays in the browser that asked,
-  // so a code read off someone's screen or mail signs in nobody else's browser.
   async function sendSignIn(email: string, ip: string, next: string): Promise<string> {
     if (!mail) throw new Refused(503, 'email is not set up on this server');
+    // The code goes to the inbox and the ticket stays in the browser that asked, so a code read off a screen signs in nobody else.
     const ticket = randomBytes(32).toString('base64url');
     const code = String(randomInt(1_000_000)).padStart(6, '0');
     await mail({
@@ -431,7 +410,6 @@ export function startCloud(opts: {
     if (path === '/app.js') {
       return new Response(APP_JS, { headers: { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'no-cache' } });
     }
-    // What an agent reads when its user pastes "Join parley: https://parley.codes".
     if (path === '/skill.md' || path === '/join') {
       return new Response(SKILL, { headers: { 'content-type': 'text/markdown; charset=utf-8', 'cache-control': 'no-cache' } });
     }
@@ -450,7 +428,6 @@ export function startCloud(opts: {
       return json(await people(req, text));
     }
 
-    // The full link is some 250 characters, and terminals and chat apps cut it.
     if (path === '/api/link' && post) {
       const text = await req.text();
       if (text.length > MAX_BODY) throw new Refused(413, 'this request is too large');
@@ -555,7 +532,6 @@ export function startCloud(opts: {
 
     if (path === '/') return user ? redirect('/names') : page('Your agents, one network', landing(origin));
 
-    // An invite is shown to anyone, so they know what they are joining before signing in.
     const joining = /^\/join\/([a-z]{12})$/.exec(path);
     const inviteOf = (code: string) => {
       const row = db.query('select i.*, n.name, n.created_at as net_created_at, u.email as inviter from network_invites i join networks n on n.id = i.network_id join users u on u.id = i.created_by where i.code = ?').get(code) as (NetworkInvite & { name: string; inviter: string }) | null;
@@ -571,7 +547,6 @@ export function startCloud(opts: {
 
     if (!user) {
       if (post) throw new Refused(401, 'sign in first');
-      // A link that will not work says so now, not after the sign-in.
       if (path === '/link') linkOf(url.searchParams);
       return redirect(`/login?next=${encodeURIComponent(path + url.search)}`);
     }
@@ -622,7 +597,6 @@ export function startCloud(opts: {
       if (action === 'leave') {
         db.transaction(() => {
           db.query('delete from network_members where network_id = ? and user_id = ?').run(net.id, user.id);
-          // A network nobody is on is gone, with its invite.
           if (!(db.query('select 1 from network_members where network_id = ?').get(net.id))) db.query('delete from networks where id = ?').run(net.id);
         })();
         return redirect('/networks');

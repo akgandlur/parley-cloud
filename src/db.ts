@@ -38,8 +38,6 @@ export type Machine = {
   last_seen_at: string | null;
 };
 
-// A group of accounts that work together. Every member's sessions see every
-// other's, and take their messages as teammates' requests.
 export type Network = {
   id: string;
   name: string;
@@ -258,7 +256,6 @@ export function openDb(path: string) {
   if (!cols('calls').includes('sides')) db.exec('alter table calls add column sides text');
   if (cols('users').includes('password_hash')) db.exec('alter table users drop column password_hash');
   if (!cols('users').includes('banned_at')) db.exec('alter table users add column banned_at text');
-  // Names linked before the switch existed were already sending their sessions.
   if (!cols('names').includes('sync')) {
     db.transaction(() => {
       db.exec('alter table names add column sync integer not null default 0');
@@ -271,8 +268,6 @@ export function openDb(path: string) {
     db.exec("alter table sign_ins add column code_hash text not null default ''");
     db.exec('alter table sign_ins add column tries integer not null default 0');
   }
-  // Ids had another shape before parley 0.7. A linked name stays linked,
-  // under the id its key has now.
   db.transaction(() => {
     for (const n of db.query('select address, public_key from names').all() as { address: string; public_key: string }[]) {
       const id = addressOf(n.public_key);

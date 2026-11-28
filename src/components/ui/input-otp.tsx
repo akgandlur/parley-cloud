@@ -2,9 +2,7 @@ import * as React from "react"
 import { Minus } from "lucide-react"
 import { cn } from "@/lib/utils"
 
-// shadcn's InputOTP, for a page rendered on the server: one real input lies
-// over the slots, and the page script in pages.tsx paints its digits into them.
-// Until that script runs the input shows as it is, so the form works without it.
+// Server-rendered: one real input over the slots, so the form works before the page script paints them.
 function InputOTP({
   length,
   invalid,

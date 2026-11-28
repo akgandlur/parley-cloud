@@ -1,6 +1,5 @@
 #!/bin/bash
-# start.sh main: the cloud, a relay and Caddy, on the machine with the volume.
-# start.sh edge: a relay and Caddy; the website's requests go on to main.
+# main: cloud, relay and Caddy on the volume machine; edge: relay and Caddy.
 set -euo pipefail
 role=${1:?say which role this machine has: main or edge}
 : "${PARLEY_RELAY_ISSUERS:?set the PARLEY_RELAY_ISSUERS secret to the issuer key of the cloud}"
@@ -17,6 +16,7 @@ if [ "$role" = main ]; then
     exit 1
   fi
   export PARLEY_RELAY_TALKS=/data/talks.json
+  export PARLEY_RELAY_MAIL=/data/mail
 fi
 
 /app/parley relay --port 8787 --host 127.0.0.1 &

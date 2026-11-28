@@ -1,5 +1,4 @@
-// A local cloud (no PARLEY_MAIL, an http://127.0.0.1 origin) writes its mail
-// to <data dir>/outbox/ instead of sending it.
+// A local cloud (no PARLEY_MAIL, an http://127.0.0.1 origin) writes its mail to <data dir>/outbox/.
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Mail } from '../src/mail';

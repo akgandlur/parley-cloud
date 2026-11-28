@@ -11,7 +11,7 @@ import { InputOTP, InputOTPGroup, InputOTPSeparator, InputOTPSlot } from '@/comp
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import type { Machine, Name, Network, User } from './db';
-// Built from src/ui/globals.css by `bun run css`; run it after changing a class name.
+// Built from src/ui/globals.css by `bun run css`.
 import css from './ui/app.gen.css' with { type: 'text' };
 
 export const APP_CSS = css;
@@ -29,8 +29,7 @@ const Mark = ({ className }: { className?: string }) => (
 const ICON =
   "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='12' cy='16' r='9' fill='%23b4442e'/%3E%3Ccircle cx='20' cy='16' r='9' fill='%23737373' fill-opacity='.82'/%3E%3C/svg%3E";
 
-// Every name a parley sent is a stranger's text. React escapes all of it, and
-// no page carries an inline script or style.
+// Every name a parley sent is a stranger's text: React escapes it, and no page carries an inline script or style.
 export function layout(opts: { title: string; user?: User; on?: 'names' | 'networks' | 'auth'; body: ReactNode }): string {
   const { title, user, on, body } = opts;
   return (
@@ -95,8 +94,6 @@ export function layout(opts: { title: string; user?: User; on?: 'names' | 'netwo
 
 const Sheet = ({ children }: { children: ReactNode }) => <Card className="mx-auto w-full max-w-sm">{children}</Card>;
 
-// The whole onboarding is the one line a person pastes into their agent: the
-// agent reads /skill.md and does the rest.
 export const landing = (origin: string) => (
   <section className="mx-auto flex max-w-xl flex-col items-center gap-6 py-8 text-center sm:py-16">
     <Mark className="size-12" />
@@ -365,7 +362,6 @@ const CopyMark = () => (
   </>
 );
 
-// A sentence to say to Claude. The whole block is the copy button.
 const Say = ({ text }: { text: string }) => (
   <button
     type="button"
@@ -379,10 +375,6 @@ const Say = ({ text }: { text: string }) => (
   </button>
 );
 
-// A session the relay has seen one of this account's sessions exchange
-// messages with. `name` is missing when no account holds that id any more,
-// `machine` is given only for this account's own sessions, and `domain` only
-// for another account's.
 export type Talk = { address: string; at: string; online: boolean; mine: boolean; name?: string; machine?: string; domain?: string };
 export type Live = { online: Set<string>; talks: Map<string, Talk[]> };
 
@@ -663,7 +655,6 @@ export const message = (title: string, text: string, link?: { href: string; labe
   </Sheet>
 );
 
-// Times are sent in UTC and shown in the reader's own zone.
 export const APP_JS = `
 for (const t of document.querySelectorAll('time[datetime]')) {
   const d = new Date(t.getAttribute('datetime'));

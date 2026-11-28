@@ -1,9 +1,8 @@
 import { createHash, createPublicKey, verify } from 'node:crypto';
 
-// These two must stay byte-for-byte what a parley node computes
-// (src/crypto.ts in the open repo), or nothing it sends will check out.
 const LETTERS = 'abcdefghijklmnopqrstuvwxyz';
 
+// Must stay byte-for-byte what parley's src/crypto.ts computes.
 export function addressOf(publicKey: string): string {
   const digest = createHash('sha256').update(Buffer.from(publicKey, 'base64url')).digest();
   let n = digest.readBigUInt64BE(0);

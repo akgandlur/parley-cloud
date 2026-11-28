@@ -21,7 +21,6 @@ async function post(what: string, url: string, key: string, body: object) {
   if (!res.ok) throw new Error(`${what} answered ${res.status}: ${(await res.text()).slice(0, 300)}`);
 }
 
-// Undefined when this server has no way to send mail.
 export function mailerFrom(env: MailSettings, origin: string, dataDir: string): Mailer | undefined {
   const kind = env.PARLEY_MAIL;
   if (!kind) {

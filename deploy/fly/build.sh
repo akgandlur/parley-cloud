@@ -1,11 +1,5 @@
 #!/bin/sh
-# Assembles the Fly build from the two repos beside each other and deploys.
-#
-#   deploy/fly/build.sh            builds and deploys parley-relay
-#   deploy/fly/build.sh --no-deploy   only assembles ./build
-#
-# The Dockerfile expects ./parley (the open repo) and ./parley-cloud side by
-# side, so both are copied in without their node_modules and data.
+# Assembles ./build from the two repos beside each other and runs fly deploy; --no-deploy only assembles.
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 cloud=$(cd "$here/../.." && pwd)

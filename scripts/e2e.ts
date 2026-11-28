@@ -1,8 +1,3 @@
-// The whole path, with nothing stood in for: real parley sessions from the
-// open repo beside this one, a real relay, this server, and a browser's
-// requests.
-//
-//   bun run e2e          (expects ../parley)
 import { Database } from 'bun:sqlite';
 import { mkdirSync, mkdtempSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { createServer as netServer } from 'node:net';
@@ -37,8 +32,8 @@ const freePort = () =>
     });
   });
 
-// The run may be inside a Claude Code session; the sessions here are not it.
 const {
+  // The run may be inside a Claude Code session; the sessions here are not it.
   CLAUDE_CODE_SESSION_ID: _id,
   CLAUDE_CODE_MESSAGING_SOCKET: _sock,
   CLAUDE_CODE_MESSAGING_TOKEN: _token,
@@ -60,10 +55,10 @@ const origin = `http://127.0.0.1:${port}`;
 const cloudOpts: Parameters<typeof startCloud>[0] = { port, hostname: '127.0.0.1', origin, formerOrigins: ['https://old.example'], dbPath: join(base, 'cloud.sqlite') };
 const cloud = startCloud(cloudOpts);
 cleanup.push(() => cloud.server.stop(true));
+// The relay needs the cloud's key to start, so the cloud learns of it after.
 const relay = startRelay(0, '127.0.0.1', { issuers: [cloud.issuer] });
 cleanup.push(() => relay.stop(true));
 const relayUrl = `ws://127.0.0.1:${relay.port}`;
-// The relay needs the cloud's key to start, so the cloud learns of it after.
 cloudOpts.relayStatus = `http://127.0.0.1:${relay.port}`;
 
 const outbox = join(base, 'outbox');
@@ -77,10 +72,8 @@ function cool(email: string) {
   }
 }
 
-// What a browser does: keeps the cookie, says where a form came from. The
-// cloud takes X-Forwarded-For from a loopback peer, so each browser can be its
-// own address.
 let browsers = 0;
+// The cloud takes X-Forwarded-For from a loopback peer, so each browser can be its own address.
 function browser(ip = `10.0.0.${++browsers}`) {
   let cookie = '';
   const go = async (path: string, form?: Record<string, string>, headers: Record<string, string> = { origin }) => {
@@ -126,7 +119,6 @@ const attestFor = async (id: Identity, purpose = 'attest', time?: string, sign?:
   return { status: res.status, body: (await res.json()) as { att?: string; issuer?: string; sync?: boolean; error?: string } };
 };
 
-// One Claude Code session's parley, with a stand-in for its session socket.
 type Reply = { isError?: boolean; content: { text: string }[] };
 async function session(machine: string, who = machine) {
   const root = join(base, machine);
@@ -147,8 +139,7 @@ async function session(machine: string, who = machine) {
     new StdioClientTransport({
       command: 'bun',
       args: [CLI, 'mcp'],
-      // Messages are not held up with each other here: each check reads its own at once.
-      env: { ...ENV, PARLEY_HOME: root, PARLEY_RELAY: relayUrl, PARLEY_CLOUD: origin, PARLEY_HOLD_SECONDS: '0', CLAUDE_CODE_SESSION_ID: who, CLAUDE_CODE_MESSAGING_SOCKET: sock, CLAUDE_CONFIG_DIR: join(base, 'claude') } as Record<string, string>,
+      env: { ...ENV, PARLEY_HOME: root, PARLEY_RELAY: relayUrl, PARLEY_CLOUD: origin, PARLEY_HOLD_SECONDS: '0', PARLEY_DAEMON: 'off', CLAUDE_CODE_SESSION_ID: who, CLAUDE_CODE_MESSAGING_SOCKET: sock, CLAUDE_CONFIG_DIR: join(base, 'claude') } as Record<string, string>,
       stderr: 'pipe',
     }),
   );
@@ -161,7 +152,6 @@ async function session(machine: string, who = machine) {
 }
 
 const linkFrom = (text: string) => /https?:\/\/\S+\/l\/[a-z]{8}\b/.exec(text)?.[0] ?? '';
-// What a short link stands for: the address it sends a browser to.
 const longOf = async (short: string) => {
   if (!short) return '';
   const res = await fetch(short, { redirect: 'manual' });
@@ -427,7 +417,6 @@ try {
     const done = Bun.spawnSync(['bun', CLI, 'secret', ...args], { env: { ...ENV, PARLEY_HOME: root } as Record<string, string> });
     return done.exitCode === 0 ? done.stdout.toString() : `refused: ${done.stderr.toString()}`;
   };
-  // What the page's script does in a browser.
   const typeInto = async (link: string, value: string) => {
     const html = await (await fetch(link)).text();
     const attr = (name: string) => new RegExp(`data-${name}="([^"]*)"`).exec(html)?.[1] ?? '';
@@ -638,7 +627,6 @@ try {
     try {
       await done();
     } catch {
-      // already closed
     }
   }
 }
