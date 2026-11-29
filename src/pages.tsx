@@ -186,7 +186,7 @@ export const networkPage = (p: { net: Network; members: Member[]; invite: string
         <Say text={p.invite} />
         <div className="text-muted-foreground grid gap-2 text-sm">
           <span>Or give a teammate this line to paste into their agent; it installs parley and joins:</span>
-          <Say text={`Join parley: ${p.invite}`} />
+          <Say text={`Set up parley: ${p.invite}`} />
         </div>
       </CardContent>
       <CardFooter>

@@ -538,7 +538,18 @@ try {
 
   console.log('\n# networks');
   check('an agent is served what to do at /skill.md, and the installers, with no sign-in', (await asha.go('/skill.md')).text.startsWith('# parley: setup guide for an AI agent') && (await browser().go('/join')).text.includes('claude plugin install parley@parley') && (await browser().go('/install.sh')).text.startsWith('#!/bin/sh') && (await browser().go('/install.ps1')).text.includes('param('));
-  check('the front page carries the line to paste, and points an agent at /skill.md', (await browser().go('/')).text.includes(`Join parley: ${origin}`) && (await browser().go('/')).text.includes(`${origin}/skill.md`));
+  check('the front page carries the line to paste, and points an agent at /skill.md', (await browser().go('/')).text.includes(`Set up parley: ${origin}`) && (await browser().go('/')).text.includes(`${origin}/skill.md`));
+  const front = (await browser().go('/')).text;
+  check('the front page has a canonical address, a title with search terms, and link-preview tags', front.includes(`<link rel="canonical" href="${origin}/"/>`) && /<title>[^<]*Claude Code, Codex, Cursor<\/title>/.test(front) && ['og:url', 'og:type', 'og:site_name', 'og:image:width', 'og:image:alt'].every((t) => front.includes(`property="${t}"`)) && ['twitter:title', 'twitter:description', 'twitter:image'].every((t) => front.includes(`name="${t}"`)) && front.includes(`content="${origin}/og.png"`));
+  check('the front page describes parley as structured data', front.includes('application/ld+json') && front.includes('"@type":"SoftwareApplication"') && front.includes('"isAccessibleForFree":true'));
+  const ogImage = await fetch(`${origin}/og.png`);
+  const ogBytes = new Uint8Array(await ogImage.arrayBuffer());
+  check('the preview image is a 1200 by 630 PNG served with no sign-in', ogImage.status === 200 && ogImage.headers.get('content-type') === 'image/png' && ogBytes[1] === 0x50 && new DataView(ogBytes.buffer).getUint32(16) === 1200 && new DataView(ogBytes.buffer).getUint32(20) === 630);
+  const icons = await Promise.all(['/favicon.ico', '/icon-48.png', '/icon-512.png', '/apple-touch-icon.png'].map((p) => fetch(`${origin}${p}`)));
+  check('the icons are PNGs served with no sign-in', icons.every((r) => r.status === 200 && r.headers.get('content-type') === 'image/png'));
+  const robots = await fetch(`${origin}/robots.txt`, { redirect: 'manual' });
+  const sitemap = await fetch(`${origin}/sitemap.xml`, { redirect: 'manual' });
+  check('robots.txt and sitemap.xml are served with no sign-in, and name each other', robots.status === 200 && (await robots.text()).includes(`Sitemap: ${origin}/sitemap.xml`) && sitemap.status === 200 && (await sitemap.text()).includes(`<loc>${origin}/</loc>`));
   const noNets = await asha.go('/networks');
   check('an account starts on no network, and is offered to make one', noNets.status === 200 && noNets.text.includes('Make a network') && !noNets.text.includes('href="/networks/'), noNets.status);
   check('a network needs a name', (await asha.go('/networks', { name: '  ' })).status === 400);
@@ -547,7 +558,7 @@ try {
   const netPage = await asha.go(`/networks/${netId}`);
   const inviteOf = (html: string) => new RegExp(`${origin}/join/[a-z]{12}`).exec(html)?.[0] ?? '';
   const invite = inviteOf(netPage.text);
-  check('making one goes to its page, with an invite link and the maker as its one member', madeNet.status === 303 && !!netId && netPage.text.includes('Acme engineering') && !!invite && netPage.text.includes('1 member') && netPage.text.includes('asha@example.com') && netPage.text.includes(`Join parley: ${invite}`), { madeNet, invite });
+  check('making one goes to its page, with an invite link and the maker as its one member', madeNet.status === 303 && !!netId && netPage.text.includes('Acme engineering') && !!invite && netPage.text.includes('1 member') && netPage.text.includes('asha@example.com') && netPage.text.includes(`Set up parley: ${invite}`), { madeNet, invite });
   const peek = await browser().go(invite.slice(origin.length));
   check('the invite page shows a visitor what they would join, and asks them to sign in first', peek.status === 200 && peek.text.includes('Join “Acme engineering”?') && peek.text.includes('asha@example.com invited you') && peek.text.includes('Sign in to join') && peek.text.includes(`/login?next=${encodeURIComponent(invite.slice(origin.length))}`), peek.text.slice(0, 200));
   check('joining needs a sign-in', (await browser().go(invite.slice(origin.length), {})).status === 401);

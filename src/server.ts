@@ -12,6 +12,10 @@ import { addressOf, sha256, verifyText } from './verify';
 import INSTALL_PS1 from '../../parley/join/install.ps1' with { type: 'text' };
 import INSTALL_SH from '../../parley/join/install.sh' with { type: 'text' };
 import SKILL from '../../parley/join/skill.md' with { type: 'text' };
+import APPLE_ICON from './assets/apple-touch-icon.png' with { type: 'file' };
+import ICON_48 from './assets/icon-48.png' with { type: 'file' };
+import ICON_512 from './assets/icon-512.png' with { type: 'file' };
+import OG_IMAGE from './assets/og.png' with { type: 'file' };
 
 const LOGIN_DAYS = 30;
 const LINK_MINUTES = 15;
@@ -415,6 +419,16 @@ export function startCloud(opts: {
       return new Response(SKILL, { headers: { 'content-type': 'text/markdown; charset=utf-8', 'cache-control': 'no-cache' } });
     }
     if (path === '/install.sh') return new Response(INSTALL_SH, { headers: { 'content-type': 'text/x-shellscript; charset=utf-8', 'cache-control': 'no-cache' } });
+    const picture = { '/og.png': OG_IMAGE, '/icon-48.png': ICON_48, '/favicon.ico': ICON_48, '/icon-512.png': ICON_512, '/apple-touch-icon.png': APPLE_ICON }[path];
+    if (picture) return new Response(Bun.file(picture), { headers: { 'content-type': 'image/png', 'cache-control': 'public, max-age=86400' } });
+    if (path === '/robots.txt') {
+      const rules = ['User-agent: *', 'Allow: /', 'Disallow: /login', 'Disallow: /names', 'Disallow: /networks', 'Disallow: /api/', `Sitemap: ${origin}/sitemap.xml`];
+      return new Response(rules.join('\n') + '\n', { headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'public, max-age=3600' } });
+    }
+    if (path === '/sitemap.xml') {
+      const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>${origin}/</loc></url></urlset>\n`;
+      return new Response(xml, { headers: { 'content-type': 'application/xml; charset=utf-8', 'cache-control': 'public, max-age=3600' } });
+    }
     if (path === '/install.ps1') return new Response(INSTALL_PS1, { headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-cache' } });
 
     if (path === '/api/attest' && post) {
@@ -540,7 +554,7 @@ export function startCloud(opts: {
           'cache-control': 'no-store',
           'referrer-policy': 'same-origin',
           'x-content-type-options': 'nosniff',
-          'content-security-policy': `default-src 'none'; style-src 'self'; script-src 'self'; connect-src 'self'; img-src data: ${media}; media-src ${media}; form-action 'self'; base-uri 'none'; frame-ancestors 'none'`,
+          'content-security-policy': `default-src 'none'; style-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self' data: ${media}; media-src ${media}; form-action 'self'; base-uri 'none'; frame-ancestors 'none'`,
         },
       });
     }
