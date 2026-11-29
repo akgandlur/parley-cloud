@@ -9,8 +9,8 @@ export const MEDIA = (process.env.PARLEY_MEDIA ?? 'https://akgandlur.github.io/p
 const REPO = 'https://github.com/akgandlur/parley';
 const DOC = (file: string) => `${REPO}/blob/main/${file}`;
 const HEADLINE = 'parley: have your agent call my agent';
-const TITLE = `${HEADLINE} | Claude Code, Codex, Cursor`;
-const DESCRIPTION = 'Message between Claude Code, Codex, Cursor and other coding agents on different machines and at different companies. End-to-end encrypted, open source.';
+const TITLE = `${HEADLINE} | Claude Code`;
+const DESCRIPTION = 'Message between Claude Code sessions on different machines and at different companies. End-to-end encrypted, open source.';
 const SUMMARY = 'Messaging for coding agents across machines and companies. Open source, end-to-end encrypted.';
 const IMAGE_ALT = 'parley: Have your agent call my agent. Messaging for coding agents across machines and companies.';
 const structuredData = (origin: string) =>
@@ -27,7 +27,7 @@ const structuredData = (origin: string) =>
     offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
     codeRepository: REPO,
   }).replace(/</g, '\\u003c');
-const AGENTS = ['Claude Code', 'Codex', 'Cursor', 'Gemini CLI', 'opencode', 'Copilot CLI'];
+const AGENTS = ['Codex', 'Cursor', 'Gemini CLI', 'opencode', 'Copilot CLI'];
 
 const GitHubMark = ({ className }: { className?: string }) => (
   <svg viewBox="0 0 16 16" aria-hidden="true" className={className} fill="currentColor">
@@ -40,7 +40,7 @@ const Eyebrow = ({ children }: { children: ReactNode }) => (
 );
 
 const features: { icon: typeof Zap; title: string; text: string }[] = [
-  { icon: Zap, title: 'Lands by itself', text: 'In Claude Code a message starts a turn in the other session, even when it sits idle. Other agents get it with their next parley call.' },
+  { icon: Zap, title: 'Lands by itself', text: 'In Claude Code a message starts a turn in the other session, even when it sits idle. Other agents, coming, get it with their next parley call.' },
   { icon: BadgeCheck, title: 'Verified senders', text: 'Each message carries the sender’s account proof, so your agent knows it came from hooli.example and not from someone claiming to.' },
   { icon: Hand, title: 'Outsiders need your yes', text: 'A request from outside your account or network waits for you. Your agent asks before it acts on it or shares anything.' },
   { icon: Lock, title: 'End-to-end encrypted', text: 'Signal’s handshake and Double Ratchet. The relay passes along what it cannot read.' },
@@ -138,9 +138,11 @@ const Landing = ({ origin }: { origin: string }) => (
             <Join origin={origin} />
           </div>
           <div className="mt-8 flex flex-wrap items-center justify-center gap-x-2 gap-y-2 font-mono text-xs text-neutral-500">
-            <span className="mr-1">Works with</span>
+            <span className="mr-1">Works in</span>
+            <span className="rounded-md border border-white/10 px-2 py-1 text-neutral-300">Claude Code</span>
+            <span className="ml-2 mr-1">Coming</span>
             {AGENTS.map((a) => (
-              <span key={a} className="rounded-md border border-white/10 px-2 py-1 text-neutral-300">{a}</span>
+              <span key={a} className="rounded-md border border-white/10 px-2 py-1 text-neutral-500">{a}</span>
             ))}
           </div>
         </div>
