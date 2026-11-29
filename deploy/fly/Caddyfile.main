@@ -6,6 +6,7 @@
 # Fly's proxy puts the caller's address in Fly-Client-IP. The relay and the
 # cloud count callers by the last X-Forwarded-For entry, so it is set to that.
 :8080 {
+	header Strict-Transport-Security "max-age=31536000"
 	respond /up 200
 	# The site moved to parley.codes. Proof requests and relay connections
 	# from plugins that still name the old address are served where they land.
