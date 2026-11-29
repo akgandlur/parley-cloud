@@ -7,7 +7,7 @@ import { writeJson } from '../../parley/src/home';
 import { mailerFrom, type MailSettings } from './mail';
 import { openDb, type Db, type Machine, type Name, type Network, type NetworkInvite, type SecretRequest, type User } from './db';
 import { landingPage, MEDIA } from './landing';
-import { APP_CSS, APP_JS, CSS_PATH, joinPage, layout, linkPage, message, namesPage, networkPage, networksPage, secretPage, signInCode, signInForm, type Live, type Member, type Talk } from './pages';
+import { APP_CSS, APP_JS, CSS_PATH, joinPage, layout, linkPage, message, namesPage, renameMachinePage, networkPage, networksPage, secretPage, signInCode, signInForm, type Live, type Member, type Talk } from './pages';
 import { addressOf, sha256, verifyText } from './verify';
 import INSTALL_PS1 from '../../parley/join/install.ps1' with { type: 'text' };
 import INSTALL_SH from '../../parley/join/install.sh' with { type: 'text' };
@@ -219,7 +219,7 @@ export function startCloud(opts: {
     const iat = Math.floor(Date.now() / 1000);
     const att = makeAttestation(issuer, { key, sub: String(owner.user.id), domain: domainOf(owner.user.email), kind: 'account', nets: netsOf(owner.user.id).map((n) => n.id), iat, exp: iat + proofSeconds });
     // A 0.5 node refuses an answer without `sync`.
-    return { att, issuer: issuer.publicKey, sync: false };
+    return { att, issuer: issuer.publicKey, sync: false, machine: machine?.user_id === owner.user.id ? machine.name : undefined };
   }
 
   async function people(req: Request, text: string) {
@@ -628,7 +628,7 @@ export function startCloud(opts: {
       sameSite(req);
       db.query(
         `insert into ${table} (address, public_key, user_id, name, linked_at) values (?, ?, ?, ?, ?)
-         on conflict (address) do update set name = excluded.name`,
+         on conflict (address) do ${table === 'machines' ? 'nothing' : 'update set name = excluded.name'}`,
       ).run(link.address, link.key, user.id, link.name, now());
       return redirect('/names');
     }
@@ -653,6 +653,18 @@ export function startCloud(opts: {
         const gone = db.query('delete from machines where address = ? and user_id = ? returning address').get(address, user.id);
         if (gone) db.query('delete from names where machine = ? and user_id = ?').run(address, user.id);
       })();
+      return redirect('/names');
+    }
+
+    const renaming = /^\/machines\/([a-z]{3}-[a-z]{3}-[a-z]{3})\/rename$/.exec(path);
+    if (renaming) {
+      const machine = db.query('select * from machines where address = ? and user_id = ?').get(renaming[1] as string, user.id) as Machine | null;
+      if (!machine) throw new Refused(404, 'this account has no such machine');
+      if (!post) return page('Rename machine', renameMachinePage(machine), user, 'names');
+      sameSite(req);
+      const name = String((await req.formData()).get('name') ?? '').trim().slice(0, 60);
+      if (!name) throw new Refused(400, 'a machine needs a name');
+      db.query('update machines set name = ? where address = ?').run(name, machine.address);
       return redirect('/names');
     }
 

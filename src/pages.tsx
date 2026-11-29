@@ -462,6 +462,27 @@ const LinkSteps = ({ origin }: { origin: string }) => (
   </ol>
 );
 
+export const renameMachinePage = (m: Machine) => (
+  <Card>
+    <CardHeader>
+      <CardTitle>Rename this machine</CardTitle>
+      <CardDescription>The name shows here and in your own sessions' lists. Sessions on the machine use it within a few minutes.</CardDescription>
+    </CardHeader>
+    <CardContent>
+      <form method="post" action={`/machines/${m.address}/rename`} className="grid gap-3">
+        <Label htmlFor="name">Name</Label>
+        <Input id="name" name="name" defaultValue={m.name} required maxLength={60} autoFocus />
+        <div className="flex gap-2">
+          <Button>Save</Button>
+          <Button asChild variant="ghost">
+            <a href="/names">Cancel</a>
+          </Button>
+        </div>
+      </form>
+    </CardContent>
+  </Card>
+);
+
 export function namesPage(names: Name[], machines: Machine[], live: Live | undefined, origin: string): ReactNode {
   const loose = names.filter((n) => !machines.some((m) => m.address === n.machine));
   if (!machines.length && !loose.length) {
@@ -491,11 +512,16 @@ export function namesPage(names: Name[], machines: Machine[], live: Live | undef
                 <Laptop className="text-muted-foreground size-4 shrink-0" />
                 <span className="font-semibold break-words">{m.name}</span>
               </div>
-              <form method="post" action={`/machines/${m.address}/unlink`} className="shrink-0">
-                <Button variant="ghost" size="sm" className="text-muted-foreground">
-                  Unlink
+              <div className="flex shrink-0 items-center">
+                <Button asChild variant="ghost" size="sm" className="text-muted-foreground">
+                  <a href={`/machines/${m.address}/rename`}>Rename</a>
                 </Button>
-              </form>
+                <form method="post" action={`/machines/${m.address}/unlink`}>
+                  <Button variant="ghost" size="sm" className="text-muted-foreground">
+                    Unlink
+                  </Button>
+                </form>
+              </div>
             </div>
             {here.length ? (
               <Sessions names={here} live={live} />

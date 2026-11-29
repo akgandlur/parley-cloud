@@ -116,7 +116,7 @@ function signedPost(path: string, purpose: string, id: Identity, body: object, t
 const vouch = (machine: Identity, id: Identity) => ({ key: machine.publicKey, sig: signText(machine, `parley-cloud-machine\n${id.publicKey}`) });
 const attestFor = async (id: Identity, purpose = 'attest', time?: string, sign?: boolean, machine?: { key: string; sig: string }) => {
   const res = await signedPost('/api/attest', purpose, id, { name: id.name, machine }, time, sign);
-  return { status: res.status, body: (await res.json()) as { att?: string; issuer?: string; sync?: boolean; error?: string } };
+  return { status: res.status, body: (await res.json()) as { att?: string; issuer?: string; sync?: boolean; error?: string; machine?: string } };
 };
 
 type Reply = { isError?: boolean; content: { text: string }[] };
@@ -365,10 +365,20 @@ try {
   check('a link made for an address the site used to have still opens', (await asha.go(madeFor('https://old.example'))).status === 200);
   check('a link made for any other site is refused', (await asha.go(madeFor('https://other.example'))).status === 400);
   check('and the id is one tap to copy', live.text.includes(`data-copy="${annAddr}"`));
+  check('a proof comes with the name of the machine that vouched for it', (await attestFor(annId, 'attest', undefined, true, vouch(annMachine, annId))).body.machine === annMachine.name);
+  const renameForm = await asha.go(`/machines/${machineAddr}/rename`);
+  check('the Sessions page offers to rename a machine', live.text.includes(`/machines/${machineAddr}/rename`) && renameForm.status === 200 && renameForm.text.includes(`value="${annMachine.name}"`), renameForm.status);
+  check('a machine cannot be renamed to nothing', (await asha.go(`/machines/${machineAddr}/rename`, { name: '  ' })).status === 400);
+  const renamed = await asha.go(`/machines/${machineAddr}/rename`, { name: 'Ann laptop' });
+  check('renaming a machine shows on the Sessions page', renamed.status === 303 && (await asha.go('/names')).text.includes('Ann laptop'), renamed.status);
+  check('and its next proof carries the new name', (await attestFor(annId, 'attest', undefined, true, vouch(annMachine, annId))).body.machine === 'Ann laptop');
+  await asha.go('/link', q);
+  check('linking the machine again keeps the name its person chose', (cloud.db.query('select name from machines where address = ?').get(machineAddr) as { name: string }).name === 'Ann laptop');
 
   console.log('\n# two accounts, messaging');
   const vendor = browser();
   await vendor.signIn('ops@example.org');
+  check('another account cannot rename a machine', (await vendor.go(`/machines/${machineAddr}/rename`, { name: 'Taken' })).status === 404 && (cloud.db.query('select name from machines where address = ?').get(machineAddr) as { name: string }).name === 'Ann laptop');
   const ved = await session('ved');
   const vedAddr = /\b[a-z]{3}-[a-z]{3}-[a-z]{3}\b/.exec((await ved.tool('setup', { name: 'Vendor Bot' })).text)?.[0] ?? '';
   const vedLink = linkFrom((await eventually(async () => {
