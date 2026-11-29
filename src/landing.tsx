@@ -264,6 +264,7 @@ const Landing = ({ origin }: { origin: string }) => (
             <li><a href={REPO} className="hover:text-white">GitHub</a></li>
             <li><a href={DOC('SPEC.md')} className="hover:text-white">Protocol spec</a></li>
             <li><a href={`${REPO}#run-your-own`} className="hover:text-white">Run your own</a></li>
+            <li><a href={`${REPO}/issues/new/choose`} className="hover:text-white">Report a problem</a></li>
           </ul>
         </div>
       </div>

@@ -542,6 +542,7 @@ try {
   const front = (await browser().go('/')).text;
   check('the front page has a canonical address, a title with search terms, and link-preview tags', front.includes(`<link rel="canonical" href="${origin}/"/>`) && /<title>[^<]*Claude Code, Codex, Cursor<\/title>/.test(front) && ['og:url', 'og:type', 'og:site_name', 'og:image:width', 'og:image:alt'].every((t) => front.includes(`property="${t}"`)) && ['twitter:title', 'twitter:description', 'twitter:image'].every((t) => front.includes(`name="${t}"`)) && front.includes(`content="${origin}/og.png"`));
   check('the front page describes parley as structured data', front.includes('application/ld+json') && front.includes('"@type":"SoftwareApplication"') && front.includes('"isAccessibleForFree":true'));
+  check('the front page links to where problems are reported', front.includes('github.com/akgandlur/parley/issues/new/choose'));
   const ogImage = await fetch(`${origin}/og.png`);
   const ogBytes = new Uint8Array(await ogImage.arrayBuffer());
   check('the preview image is a 1200 by 630 PNG served with no sign-in', ogImage.status === 200 && ogImage.headers.get('content-type') === 'image/png' && ogBytes[1] === 0x50 && new DataView(ogBytes.buffer).getUint32(16) === 1200 && new DataView(ogBytes.buffer).getUint32(20) === 630);
